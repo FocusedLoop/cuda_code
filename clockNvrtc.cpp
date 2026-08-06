@@ -16,9 +16,9 @@ int main(int argc, char **argv)
     typedef long clock_t;
 
     // Initialize input and output arrays
-    clock_t timer[NUM_THREADS * 2];
+    clock_t timer[NUM_BLOCKS * 2];
     float input[NUM_THREADS * 2];
-    for (int i = 0; i < NUM_THREADS * 2; i++) { input[i] = (float)i; }
+    for (int i = 0; i < NUM_THREADS * 2; i++) { input[i] = (float)i; } // Fill with dummy data
 
     char *cubin, *kernel_file;
     size_t cubinSize;
@@ -27,7 +27,7 @@ int main(int argc, char **argv)
     kernel_file = sdkFindFilePath("clockKernel.cu", argv[0]);
     compileFileToCUBIN(kernel_file, argc, argv, &cubin, &cubinSize, 0);
     CUmodule module = loadCUBIN(cubin, argc, argv);
-
+    
     // Get the kernel function address from the module
     CUfunction kernel_addr;
     checkCudaErrors(cuModuleGetFunction(&kernel_addr, module, "timededuction"));
