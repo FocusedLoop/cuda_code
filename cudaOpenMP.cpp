@@ -60,7 +60,7 @@ int main(int argc, char *argv[])
     for (unsigned int i = 0; i < n; i++) { a[i] = i; }
 
     // Set the number of OpenMP threads to the number of CUDA devices
-    omp_set_num_threads(number_of_gpus);
+    omp_set_num_threads(16); //number_of_gpus
     #pragma omp parallel
     {
         // Get the CPU thread ID and the number of CPU threads
