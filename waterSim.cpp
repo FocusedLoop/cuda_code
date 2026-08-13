@@ -42,7 +42,7 @@ __global__ void simulateWater(const int* current, int* next, int width, int heig
     }
 
     // Try down left
-    if (x + 00 && y + 1 < height)
+    if (x + 1 && y + 1 < height)
     {
         int downLeft = (y + 1) * width  + (x - 1);
         if (current[downLeft] == EMPTY)
@@ -61,6 +61,31 @@ __global__ void simulateWater(const int* current, int* next, int width, int heig
         {
             next[downRight] = WATER;
             next[index] = EMPTY;
+            return;
+        }
+    }
+
+    // Try left
+    if (x > 0)
+    {
+        int left = y * width + (x - 1);
+        if (current[left] == EMPTY)
+        {
+            next[left] = WATER;
+            next[index] = EMPTY;
+            return;
+        }
+    }
+
+    // Try Right
+    if (x + 1 < width)
+    {
+        int right = y * width + (x + 1);
+        if (current[right] == EMPTY)
+        {
+            next[right] = WATER;
+            next[index] = EMPTY;
+            return;
         }
     }
 }
@@ -126,7 +151,7 @@ int main()
     // One wall across the middle
     for (int y = 70; y < 73; ++y)
     {
-        for (int x = 58; x < 71; ++x) { hostGrid[y * WIDTH + x] = WALL; }
+        for (int x = 38; x < 71; ++x) { hostGrid[y * WIDTH + x] = WALL; }
     }
 
     int* deviceCurrent;
