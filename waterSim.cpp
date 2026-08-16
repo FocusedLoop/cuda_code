@@ -20,7 +20,10 @@ __global__ void simulateWater(const int* current, int* next, int width, int heig
 {
     int x = blockIdx.x * blockDim.x + threadIdx.x;
     int y = blockIdx.y * blockDim.y + threadIdx.y;
-
+    
+    const int reach = 10;
+    int leftDist = 0;
+    int rightDist = 0;
 
     if (x >= width || y >= height) { return; }
 
@@ -42,7 +45,7 @@ __global__ void simulateWater(const int* current, int* next, int width, int heig
     }
 
     // Try down left
-    if (x + 1 && y + 1 < height)
+    if (x > 0 && y + 1 < height)
     {
         int downLeft = (y + 1) * width  + (x - 1);
         if (current[downLeft] == EMPTY)
@@ -65,8 +68,33 @@ __global__ void simulateWater(const int* current, int* next, int width, int heig
         }
     }
 
+    // Gravitate towards nearest EMPTY Cell bellow or WATER cell
+    if (y + 1 < height)
+    {
+        // Check left
+        for (int i = 2; i <= reach; ++i)
+        {
+            int nx = x - i;
+            if (nx < 0) { break; }
+            if (current[y * width + nx] == WALL) { break; }
+            if (current[(y + 1) * width + nx] == EMPTY) { leftDist = i; break; }
+        }
+
+        // Check right
+        for (int i = 2; i <= reach; ++i)
+        {
+            int nx = x + i;
+            if (nx >= width) { break; }
+            if (current[y * width + nx] == WALL) { break; }
+            if (current[(y + 1) * width + nx] == EMPTY) { rightDist = i; break; }
+        }
+    }
+
+    bool goLeft  = leftDist  > 0 && (rightDist == 0 || leftDist  <= rightDist);
+    bool goRight = rightDist > 0 && (leftDist  == 0 || rightDist <  leftDist);
+
     // Try left
-    if (x > 0)
+    if (goLeft && x > 0)
     {
         int left = y * width + (x - 1);
         if (current[left] == EMPTY)
@@ -78,7 +106,7 @@ __global__ void simulateWater(const int* current, int* next, int width, int heig
     }
 
     // Try Right
-    if (x + 1 < width)
+    if (goRight && x + 1 < width)
     {
         int right = y * width + (x + 1);
         if (current[right] == EMPTY)
