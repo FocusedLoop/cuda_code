@@ -6,11 +6,13 @@
 #include "cuda_fp16.h"
 #include "helper_cuda.h"
 
+// nvcc -arch=sm_86 -x cu -I ./include fp16ScalarProduct.cpp -o fp16ScalarProduct
+
 #define NUM_OF_BLOCKS 128
 #define NUM_OF_THREADS 128
 // TODO: Investigate define more
 
-__forceinline__ __device__ void redonceInShared_intrinsic(half2 *const v)
+__forceinline__ __device__ void reduceInShared_intrinsics(half2 *const v)
 {
     if (threadIdx.x < 64)
         v[threadIdx.x] = __hadd2(v[threadIdx.x], v[threadIdx.x + 64]);
@@ -35,7 +37,7 @@ __forceinline__ __device__ void redonceInShared_intrinsic(half2 *const v)
     __syncthreads();
 }
 
-__forceinline__ __device__ void redonceInShared_native(half2 *const v)
+__forceinline__ __device__ void reduceInShared_native(half2 *const v)
 {
     if (threadIdx.x < 64)
         v[threadIdx.x] = __hadd2(v[threadIdx.x], v[threadIdx.x + 64]);
@@ -71,7 +73,7 @@ scalarProductKernel_intrinsics(half2 const *const a, half2 const *const b, float
 
     for (int i = threadIdx.x + blockDim.x * blockIdx.x; i < size; i += stride)
     {
-        value = __hfma2(a[i], b[i], value);
+        value = __hfma2(a[i], b[i], value); // TODO: Explore __hfma2
     }
 
     shArray[threadIdx.x] = value;
@@ -102,7 +104,7 @@ scalarProductKernel_native(half2 const *const a, half2 const *const b, float *co
 
     shArray[threadIdx.x] = value;
     __syncthreads();
-    reduceInShared_intrinsics(shArray);
+    reduceInShared_native(shArray);
 
     if (threadIdx.x == 0)
     {
@@ -125,5 +127,63 @@ void generateInput(half2 *a, size_t size)
 
 int main(int argc, char *argv[])
 {
+    srand((unsigned int)time(NULL));
+    size_t size = NUM_OF_BLOCKS * NUM_OF_THREADS * 16;
+
+    half2 *vec[2];
+    half2 *devVec[2];
+
+    float *results;
+    float *devResults;
+
+    int devID = findCudaDevice(argc, (const char **)argv); // TODO: Investigate const char **
+
+    cudaDeviceProp devProp;
+    checkCudaErrors(cudaGetDeviceProperties(&devProp, devID));
+
+    if (devProp.major < 5 || (devProp.major == 5 && devProp.minor < 3))
+    {
+        printf("ERROR: fp16ScalerProduct requeires ^SM 5.3\n");
+        return EXIT_WAIVED; // TODO: what is EXIT_WAIVED?
+    }
+
+    for (int i = 0; i < 2; ++i)
+    {
+        checkCudaErrors(cudaMallocHost((void **)&vec[i], sizeof *vec[i]));
+        checkCudaErrors(cudaMalloc((void **)&devVec[i], sizeof *devVec[i]));
+    }
+    checkCudaErrors(cudaMallocHost((void **)&results, NUM_OF_BLOCKS * sizeof *results));
+    checkCudaErrors(cudaMalloc((void **)&devResults, NUM_OF_BLOCKS * sizeof *devResults));
+    for (int i = 0; i < 2; ++i)
+    {
+        generateInput(vec[i], size);
+        checkCudaErrors(cudaMemcpy(devVec[i], vec[i], size * sizeof *vec[i], cudaMemcpyHostToDevice));
+    }
+
+    scalarProductKernel_native<<<NUM_OF_BLOCKS, NUM_OF_THREADS>>>(devVec[0], devVec[1], devResults, size);
+    checkCudaErrors(cudaMemcpy(results, devResults, NUM_OF_BLOCKS * sizeof *results, cudaMemcpyDeviceToHost));
     
+    float result_native = 0;
+    for(int i = 0; i < NUM_OF_BLOCKS; ++i) {
+        result_native += results[i];
+    }
+    printf("Resul native operators\t %f \n", result_native);
+    scalarProductKernel_intrinsics<<<NUM_OF_BLOCKS, NUM_OF_THREADS>>>(devVec[0], devVec[1], devResults, size);
+    checkCudaErrors(cudaMemcpy(results, devResults, NUM_OF_BLOCKS * sizeof *results, cudaMemcpyDeviceToHost));
+
+    float result_intrinsics = 0;
+    for (int i = 0; i < NUM_OF_BLOCKS; ++i) {
+        result_intrinsics += results[i];
+    }
+    printf("Result intrinsics\t: %f \n", result_intrinsics);
+    printf("&&&& fp16ScalerProduct %s\n", (fabs(result_intrinsics - result_native) < 0.00001) ? "PASSED" : "FAILED");
+
+    for (int i = 0; i < 2; ++i) {
+        checkCudaErrors(cudaFree(devVec[i]));
+        checkCudaErrors(cudaFreeHost(vec[i]));
+    }
+    checkCudaErrors(cudaFree(devResults));
+    checkCudaErrors(cudaFreeHost(results)); // TODO: checkCudaErrors just a wrapper around cuda operations to easily check for errors?
+
+    return EXIT_SUCCESS; // TODO: Investigate
 }
