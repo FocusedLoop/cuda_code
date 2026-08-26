@@ -1,7 +1,0 @@
-{
-    "files.associations": {
-        "*.cpp": "cuda-cpp",
-        "*.cu": "cuda-cpp",
-        "*.cuh": "cuda-cpp"
-    }
-}
