@@ -4,7 +4,7 @@
 - [x] clock
 - [x] clock_nvrtc
 - [x] cudaOpenMP
-- [-] fp16ScalarProduct
+- [x] fp16ScalarProduct
 - [ ] vectorAdd
 - [ ] matrixMul
 - [ ] simpleAtomicIntrinsics
